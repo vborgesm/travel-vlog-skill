@@ -1,0 +1,149 @@
+{
+  "look": "cinematic_film",
+  "looks": {
+    "cinematic_warm": {
+      "description": "Filmico, quente nos realces e frio nas sombras, pretos levemente levantados, saturacao contida.",
+      "eq": "contrast=1.05:saturation=0.90:gamma=0.98",
+      "colorbalance": "rs=-0.02:gs=0.0:bs=0.04:rm=0.01:bm=-0.01:rh=0.05:gh=0.01:bh=-0.04",
+      "curves": "all='0/0.03 0.25/0.22 0.5/0.50 0.75/0.79 1/0.96'",
+      "vignette": 0.45,
+      "grain": 3,
+      "sharpen": 0.0
+    },
+    "vlog_punchy": {
+      "description": "Vlog esportivo: contraste mais forte, imagem nitida, tons levemente frios e pele preservada.",
+      "eq": "contrast=1.12:saturation=1.02:gamma=0.97",
+      "colorbalance": "rs=-0.03:bs=0.03:rh=0.02:bh=-0.01",
+      "curves": "all='0/0.01 0.25/0.21 0.5/0.50 0.75/0.81 1/0.99'",
+      "vignette": 0.3,
+      "grain": 0,
+      "sharpen": 0.35
+    },
+    "natural": {
+      "description": "Correcao neutra, apenas contraste suave.",
+      "eq": "contrast=1.03:saturation=1.0",
+      "colorbalance": "",
+      "curves": "",
+      "vignette": 0.0,
+      "grain": 0,
+      "sharpen": 0.0
+    },
+    "warm_punchy": {
+      "description": "Treino com tom quente: contraste e nitidez do vlog_punchy com realces e meios-tons aquecidos (paleta de academia com luz amarela).",
+      "eq": "contrast=1.10:saturation=1.04:gamma=0.98",
+      "colorbalance": "rs=0.03:gs=0.0:bs=-0.05:rm=0.04:gm=0.01:bm=-0.05:rh=0.04:gh=0.01:bh=-0.05",
+      "curves": "all='0/0.01 0.25/0.22 0.5/0.51 0.75/0.80 1/0.98'",
+      "vignette": 0.3,
+      "grain": 0,
+      "sharpen": 0.3
+    },
+    "cinematic_film": {
+      "description": "Padrao cinematografico (referencia: vlogs de Andre Pilli e fotografia de cinema): pretos levemente levantados, realces com rolloff suave, contraste medio, saturacao contida com pele preservada, halation discreta nas luzes, vinheta suave e grao fino.",
+      "eq": "contrast=1.04:saturation=0.94:gamma=0.99",
+      "colorbalance": "rs=-0.015:bs=0.025:rm=0.01:bm=-0.005:rh=0.03:gh=0.005:bh=-0.025",
+      "curves": "all='0/0.035 0.15/0.12 0.5/0.50 0.85/0.86 1/0.955'",
+      "halation": {
+        "threshold": 0.72,
+        "radius": 0.012,
+        "opacity": 0.16
+      },
+      "vignette": 0.4,
+      "grain": 4,
+      "sharpen": 0.0
+    }
+  },
+  "lut_file": null,
+  "output": {
+    "resolution": "3840x2160",
+    "fps": "auto",
+    "aspect": 1.7778,
+    "letterbox_in_16x9": true,
+    "quality": "high",
+    "loudness_lufs": -14
+  },
+  "edit": {
+    "broll_min_s": 3.0,
+    "broll_max_s": 6.5,
+    "establishing_s": 5.5,
+    "talk_min_s": 3.0,
+    "talk_max_s": 60.0,
+    "talk_pad_s": 0.35,
+    "cold_open_shots": 0,
+    "cold_open_shot_s": 1.8,
+    "broll_between_talks": [
+      2,
+      5
+    ],
+    "max_shots_per_clip_per_chapter": 2,
+    "cutaway_after_s": 5.0,
+    "cutaway_len_s": 3.5,
+    "slowmo_speed": 0.4,
+    "chapter_gap_hours": 3.0,
+    "chapter_distance_km": 15.0,
+    "target_ratio": 0.35,
+    "max_minutes": null,
+    "chapter_transition": "dip_to_black",
+    "dip_s": 0.35,
+    "title_shot_s": 4.5,
+    "tighten_talks": true,
+    "tighten_min_talk_s": 8.0,
+    "tighten_max_gap_s": 0.6,
+    "tighten_breath_s": 0.28,
+    "tighten_sentence_breath_s": 0.45,
+    "tighten_min_cut_s": 0.25
+  },
+  "audio": {
+    "broll_ambient_db": -10,
+    "talk_db": 0,
+    "edge_fade_s": 0.06,
+    "highpass_hz": 80,
+    "talk_denoise": true
+  },
+  "titles": {
+    "font": null,
+    "uppercase": true,
+    "letter_spacing": 6,
+    "main_size_ratio": 0.055,
+    "sub_size_ratio": 0.027,
+    "chapter_title_s": 4.5,
+    "color": "white"
+  },
+  "stabilize": {
+    "enabled": true,
+    "shake_threshold": 0.55,
+    "smoothing": 15
+  },
+  "analysis": {
+    "sample_fps": 4,
+    "analysis_width": 320,
+    "min_sharpness_pct": 0.25,
+    "dark_threshold": 0.08,
+    "bright_threshold": 0.95
+  },
+  "transcription": {
+    "enabled": true,
+    "model": "small",
+    "language": "pt"
+  },
+  "youtube": {
+    "chapters": true,
+    "chapter_min_s": 10,
+    "hook_max_s": 30,
+    "end_screen_s": 15,
+    "note": "Ganchos e capitulos para retencao; os ultimos end_screen_s segundos ficam sem lettering para os elementos da tela final."
+  },
+  "reel": {
+    "aspect": 0.5625,
+    "resolution": "2160x3840",
+    "fps": "auto",
+    "target_s": 30,
+    "max_s": 45,
+    "hook_s": 2.0,
+    "shot_min_s": 1.0,
+    "shot_max_s": 2.5,
+    "note": "Reels do Instagram: 9:16 4K no frame rate das midias, gancho nos 2 primeiros segundos, ritmo rapido, final que emenda no inicio (loop). Lettering fora dos 14% superiores e 35% inferiores (interface do app)."
+  },
+  "lut_dir": "~/Movies/travel-vlog-luts",
+  "lut": null,
+  "lut_strength": 0.8
+}
