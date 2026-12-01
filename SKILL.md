@@ -1,35 +1,47 @@
 ---
 name: travel-vlog
-description: Edita travel vlogs cinematograficos para o YouTube a partir de videos do iPhone, lidos direto do app Fotos do Mac ou de uma pasta - decupagem, roteiro com estrutura de retencao (gancho, capitulos, pico, tela final), montagem no estilo de vlogs de viagem e esporte, color grading cinematografico em 16:9 cheio, lettering escolhido pelo usuario e entrega em dois formatos (YouTube 16:9 e Reels do Instagram 9:16, ambos 4K 60 fps), tudo local. Use quando o usuario pedir para editar, montar, decupar ou gerar o video de uma viagem.
+description: Edita travel vlogs cinematograficos para o YouTube no macOS, Windows ou Linux, a partir de videos de celular ou camera lidos de uma pasta (ou do app Fotos, no Mac) - decupagem, roteiro com estrutura de retencao (gancho, capitulos, pico, tela final), montagem no estilo de vlogs de viagem e esporte, color grading cinematografico em 16:9 cheio, lettering escolhido pelo usuario e entrega em dois formatos (YouTube 16:9 e Reels do Instagram 9:16, ambos 4K 60 fps), tudo local. Use quando o usuario pedir para editar, montar, decupar ou gerar o video de uma viagem.
 ---
 
 # Travel Vlog Cinematografico
 
 Pipeline local (ffmpeg + Python) que transforma a pasta de videos de uma viagem em um vlog
-final pronto para publicar. Nada e enviado para a nuvem: analise, transcricao e render rodam no Mac.
+final pronto para publicar. Analise, transcricao e render rodam no computador do usuario (macOS, Windows
+ou Linux); o Claude recebe as transcricoes e os quadros que abre para montar o roteiro.
 
 Etapas: `photos_import` (opcional, le direto do app Fotos) -> `ingest` (metadados, HDR, GPS, capitulos) -> `analyze` (decupagem tecnica e folhas de
 contato) -> `transcribe` (falas, Whisper local) -> roteiro (`edit_plan.json`) -> `render`.
 
 ## Preparacao (uma vez)
 
-1. Verifique se `~/.travel-vlog-venv/bin/python` existe. Se nao existir, execute
-   `bash <skill>/scripts/setup_mac.sh` (requer Homebrew). Use sempre esse interpretador:
-   `PY=~/.travel-vlog-venv/bin/python`.
+1. Identifique o sistema e use sempre o interpretador da skill como `$PY`. Se ele nao existir,
+   execute o instalador correspondente (ele pode baixar programas e pedir senha: avise o usuario antes):
+
+   | Sistema | Interpretador (`$PY`) | Instalador |
+   |---|---|---|
+   | macOS | `~/.travel-vlog-venv/bin/python` | `bash <skill>/scripts/setup_mac.sh` (requer Homebrew) |
+   | Linux | `~/.travel-vlog-venv/bin/python` | `bash <skill>/scripts/setup_linux.sh` |
+   | Windows | `$HOME/.travel-vlog-venv/Scripts/python.exe` | `powershell -ExecutionPolicy Bypass -File <skill>/scripts/setup_windows.ps1` |
+
+   No Windows os comandos deste guia valem no Git Bash; no PowerShell chame `& $PY ...`. Use sempre
+   caminhos entre aspas. No WSL, siga a coluna do Linux. Depois de instalar o ffmpeg no Windows pode
+   ser preciso reiniciar o app do Claude.
 2. `<skill>` e a pasta desta skill; os scripts ficam em `<skill>/scripts/`.
-3. Para ler o app Fotos, o app que executa o Claude (Terminal, iTerm ou Claude) precisa de
+3. So no macOS: para ler o app Fotos, o app que executa o Claude (Terminal, iTerm ou Claude) precisa de
    "Acesso Total ao Disco" em Ajustes do Sistema > Privacidade e Seguranca. Na primeira vez em que
    houver videos so no iCloud, o macOS pedira permissao para controlar o app Fotos: aceite.
 
 ## Origem das midias
 
-- App Fotos (padrao quando o usuario citar album, datas ou "minhas fotos"):
+- App Fotos (so no macOS; padrao quando o usuario citar album, datas ou "minhas fotos"):
   `$PY <skill>/scripts/photos_import.py --list-albums` para listar albuns com videos. Depois use
   `--album "<nome>"` e/ou `--from AAAA-MM-DD --to AAAA-MM-DD` no `pipeline.py`. A biblioteca e lida
   somente para leitura: videos locais sao vinculados sem copia, a versao editada no Fotos tem
   prioridade sobre o original, videos que estao so no iCloud sao baixados, Live Photos ficam de fora
   e os nomes de cidade do Fotos viram os titulos dos capitulos. Favoritos ganham prioridade na edicao.
-- Pasta comum: informe a pasta como primeiro argumento do `pipeline.py`.
+- Pasta comum (qualquer sistema): informe a pasta como primeiro argumento do `pipeline.py`. No Windows
+  e no Linux este e o unico modo; se os videos estiverem no celular ou no iCloud, peca ao usuario para
+  copia-los antes para uma pasta.
 - Fotos do album nao entram na decupagem (so videos). Quando o usuario pedir uma foto no video,
   exporte-a para `<projeto>/photos/` e use um item `still` (foto em movimento, ver
   `references/plan_schema.md`).
@@ -57,7 +69,7 @@ propria. Use a peca mais chamativa (camiseta, tenis, jaqueta), nao cores comuns 
 ## Fluxo padrao (assistido pelo Claude, melhor qualidade)
 
 1. Obtenha a origem (album/datas do Fotos ou pasta) e o titulo da viagem. Projeto padrao:
-   `~/Movies/Travel Vlogs/<Titulo>`.
+   `~/Movies/Travel Vlogs/<Titulo>` (no Windows e no Linux, `~/Videos/Travel Vlogs/<Titulo>`).
 2. Decupagem (exemplos; acrescente `--subject-color <cor>` quando houver pessoa-foco):
    `$PY <skill>/scripts/pipeline.py "<projeto>" --album "<Album>" --title "<Titulo>"`
    `$PY <skill>/scripts/pipeline.py "<pasta_videos>" "<projeto>" --title "<Titulo>"`
@@ -166,7 +178,8 @@ Andre Sanches / Garage Training e Nick Bare), e estrutura voltada a retencao no 
 - O video final nao leva trilha sonora: o audio e o som direto (falas em primeiro plano, ambiente
   reduzido no b-roll, slow motion mudo). Se o usuario quiser musica, ela deve vir de uma biblioteca
   licenciada fornecida por ele.
-- Processos longos: 4K 60 fps exige bastante do Mac (encoders de hardware VideoToolbox sao usados
-  automaticamente). Rode em segundo plano e informe o progresso. Para iterar, use `--draft` (720p) e so depois o render final.
+- Processos longos: 4K 60 fps exige bastante do computador. O encoder final usa a placa quando ela
+  funciona (VideoToolbox, NVENC, Quick Sync, AMF) e software nos demais casos; se a placa der problema,
+  defina a variavel de ambiente `TRAVEL_VLOG_ENCODER=software`. Rode em segundo plano e informe o progresso. Para iterar, use `--draft` (720p) e so depois o render final.
 - Se uma etapa falhar, leia a mensagem, corrija o plano ou a configuracao e rode novamente; o cache
   evita reprocessar o que ja foi feito.

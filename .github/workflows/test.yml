@@ -1,0 +1,40 @@
+name: test
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts/setup_windows.ps1
+      - name: Instalar (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/setup_linux.sh
+      - name: Instalar (macOS)
+        if: runner.os == 'macOS'
+        run: bash scripts/setup_mac.sh
+      - name: Teste (Windows, PowerShell)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          & "$HOME\.travel-vlog-venv\Scripts\python.exe" tests\smoke.py --whisper
+          exit $LASTEXITCODE
+      - name: Teste (Windows, Git Bash)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          "$HOME/.travel-vlog-venv/Scripts/python.exe" tests/smoke.py
+      - name: Teste (Linux e macOS)
+        if: runner.os != 'Windows'
+        run: ~/.travel-vlog-venv/bin/python tests/smoke.py --whisper

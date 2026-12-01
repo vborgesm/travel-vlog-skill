@@ -24,6 +24,8 @@ from common import log, save_json
 
 
 def open_db(library):
+    if sys.platform != "darwin":
+        sys.exit("O app Fotos so existe no macOS. Neste sistema, informe a pasta de videos ao pipeline.py.")
     try:
         import osxphotos
     except ImportError:

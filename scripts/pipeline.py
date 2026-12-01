@@ -9,6 +9,7 @@ escrever os roteiros (edit_plan.json e reel_plan.json); depois rode com --render
 O render gera sempre os dois formatos: YouTube (16:9, 4K 60 fps) e Reels do Instagram (9:16, 4K 60 fps).
 """
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +19,8 @@ HERE = Path(__file__).resolve().parent
 
 def step(script, *args):
     print(f"\n=== {script} ===", flush=True)
-    r = subprocess.run([sys.executable, str(HERE / script), *map(str, args)])
+    r = subprocess.run([sys.executable, str(HERE / script), *map(str, args)],
+                       env={**os.environ, "PYTHONUTF8": "1"})
     if r.returncode != 0:
         sys.exit(f"Etapa {script} falhou.")
 
@@ -41,6 +43,8 @@ def main():
     args.footage, proj = (args.paths[0], Path(args.paths[1])) if len(args.paths) > 1 else (None, Path(args.paths[0]))
     if not args.render_only:
         if args.album or args.date_from:
+            if sys.platform != "darwin":
+                sys.exit("--album/--from leem o app Fotos, que so existe no macOS. Informe a pasta de videos.")
             args.footage = proj / "footage"
             extra = sum([["--album", a] for a in (args.album or [])], [])
             if args.date_from:

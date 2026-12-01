@@ -15,7 +15,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import (resolve_lut, find_font, has_filter, load_json, load_style, log, need_bin, project_dirs, run,
+from common import (concat_line, filter_path, resolve_lut, find_font, has_filter, load_json, load_style, log, need_bin, project_dirs, run,
                     save_json, tonemap_chain, video_encoder_args)
 
 AUDIO_ARGS = ["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
@@ -68,7 +68,7 @@ def grade_chain(style, tag="g"):
     look = style["looks"][style["look"]]
     f = []
     if style.get("_lut_path"):  # resolvido em main() por resolve_lut (nome, pasta e intensidade)
-        f.append(f"lut3d=file='{style['_lut_path']}':interp=tetrahedral")
+        f.append(f"lut3d=file={filter_path(style['_lut_path'])}:interp=tetrahedral")
     if look.get("eq"):
         f.append(f"eq={look['eq']}")
     if look.get("colorbalance"):
@@ -133,9 +133,6 @@ def title_filters(title, start, end, W, H, style, font, tmpdir, key):
         return []
     t = style["titles"]
     fade = 0.6
-    alpha = (f"if(lt(t,{start}),0,if(lt(t,{start + fade}),(t-{start})/{fade},"
-             f"if(lt(t,{end - fade}),1,if(lt(t,{end}),({end}-t)/{fade},0))))")
-    out = []
     base = min(W, H)
     main_sz = int(base * t["main_size_ratio"])
     sub_sz = int(base * t["sub_size_ratio"])
@@ -154,21 +151,11 @@ def title_filters(title, start, end, W, H, style, font, tmpdir, key):
             fit = min(fit, 0.88 * W / ImageFont.truetype(font, sz).getlength(spaced(txt, style)))
     main_sz, sub_sz = int(main_sz * fit), int(sub_sz * fit)
     lines = [(title.get("text"), main_sz, off - main_sz * 0.35), (title.get("subtext"), sub_sz, off + main_sz * 0.75)]
-    if not has_filter("drawtext"):
-        return title_overlay(lines, start, end, fade, W, H, style, font, tmpdir, key)
-    for i, (txt, sz, dy) in enumerate(lines):
-        if not txt:
-            continue
-        tf = Path(tmpdir) / f"{key}_{i}.txt"
-        tf.write_text(spaced(txt, style), encoding="utf-8")
-        out.append(f"drawtext=fontfile='{font}':textfile='{tf}':fontsize={sz}:fontcolor={t['color']}:"
-                   f"x=(w-text_w)/2:y=(h-text_h)/2+{dy:.0f}:alpha='{alpha}':"
-                   f"shadowcolor=black@0.35:shadowx=0:shadowy=2")
-    return out
+    return title_overlay(lines, start, end, fade, W, H, style, font, tmpdir, key)
 
 
 def title_overlay(lines, start, end, fade, W, H, style, font, tmpdir, key):
-    """Fallback para ffmpeg sem drawtext (sem libfreetype): desenha o titulo em PNG com Pillow
+    """Desenha o titulo em PNG com Pillow (mesmo resultado em qualquer sistema e build do ffmpeg)
     e sobrepoe com fade de alpha. Retorna um unico 'filtro' que abre um subgrafo na cadeia."""
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -188,7 +175,7 @@ def title_overlay(lines, start, end, fade, W, H, style, font, tmpdir, key):
     shadow = shadow.filter(ImageFilter.GaussianBlur(max(2, min(W, H) // 90)))
     png = Path(tmpdir) / f"{key}_title.png"
     Image.alpha_composite(shadow, img).save(png)
-    return [f"null[{key}in];movie='{png}',loop=loop=-1:size=1,setpts=N/TB/60,format=rgba,"
+    return [f"null[{key}in];movie=filename={filter_path(png)},loop=loop=-1:size=1,setpts=N/TB/60,format=rgba,"
             f"fade=t=in:st={start}:d={fade}:alpha=1,fade=t=out:st={end - fade}:d={fade}:alpha=1[{key}tt];"
             f"[{key}in][{key}tt]overlay=shortest=1:eof_action=pass"]
 
@@ -283,10 +270,10 @@ def render_item(item, i, ctx):
     stab = ""
     if item.get("stabilize") and has_filter("vidstabdetect") and item["type"] == "shot":
         trf = segdir / f"seg_{i:04d}_{key}.trf"
-        det = pre + f";[vfit]vidstabdetect=shakiness=6:accuracy=12:result='{trf}'[vd]"
+        det = pre + f";[vfit]format=yuv420p,vidstabdetect=shakiness=6:accuracy=12:result={filter_path(trf)}[vd]"
         run(["ffmpeg", "-v", "error", "-y"] + inputs + ["-filter_complex", det, "-map", "[vd]", "-f", "null", "-"])
         sm = style["stabilize"]["smoothing"]
-        stab = f"vidstabtransform=input='{trf}':smoothing={sm}:zoom=4:optzoom=0:interpol=bicubic,"
+        stab = f"format=yuv420p,vidstabtransform=input={filter_path(trf)}:smoothing={sm}:zoom=4:optzoom=0:interpol=bicubic,format=yuv420p,"
 
     # temperature: balanco de branco por plano (K; abaixo de 6500 aquece, acima esfria) para
     # igualar clipes gravados sob luzes diferentes antes do look
@@ -333,7 +320,8 @@ def render_still(item, out, ctx):
     norm = segdir / f"{src.stem}_upright.jpg"  # aplica a orientacao EXIF antes do ffmpeg
     if not norm.exists():
         ImageOps.exif_transpose(Image.open(src)).convert("RGB").save(norm, quality=95)
-    iw, ih = Image.open(norm).size
+    with Image.open(norm) as im:
+        iw, ih = im.size
     L = float(item.get("duration", 3.5))
     z0, z1 = item.get("zoom", [1.0, 1.12])
     fx, fy = item.get("focus", [0.5, 0.5])
@@ -564,7 +552,7 @@ def main():
         try:
             return render_item(item, i, ctx)
         except Exception as e:
-            log(f"Item {i} ({item.get('source', item['type'])}) falhou e sera ignorado: {str(e)[:300]}")
+            log(f"Item {i} ({item.get('source', item['type'])}) falhou e sera ignorado: {str(e)[-600:]}")
             return None
 
     with ThreadPoolExecutor(args.workers) as ex:
@@ -577,18 +565,29 @@ def main():
         chapters = youtube_chapters([it for it, _ in kept], [seg_duration(s) for s in segs],
                                     dirs["output"] / "youtube_chapters.txt", yt.get("chapter_min_s", 10))
     lst = segdir / "concat.txt"
-    lst.write_text("".join(f"file '{s.resolve()}'\n" for s in segs), encoding="utf-8")
+    lst.write_text("".join(concat_line(s) for s in segs), encoding="utf-8")
     joined = segdir / "joined.mov"
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(joined)])
     name = args.name or ("".join(ch for ch in plan.get("title", "vlog") if ch.isalnum() or ch in " -_").strip()
                          .replace(" ", "_") or "vlog")
     final = dirs["output"] / f"{name}{'_reel' if reel else ''}{'_preview' if args.draft else ''}.mp4"
     lufs = style["output"]["loudness_lufs"]
-    run(["ffmpeg", "-v", "error", "-y", "-i", str(joined)]
-        + video_encoder_args(final=True, quality="draft" if args.draft else style["output"]["quality"])
-        + ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-           "-af", f"loudnorm=I={lufs}:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
-           "-movflags", "+faststart", str(final)])
+    q = "draft" if args.draft else style["output"]["quality"]
+
+    def encode(software):
+        run(["ffmpeg", "-v", "error", "-y", "-i", str(joined)]
+            + video_encoder_args(final=True, quality=q, software=software)
+            + ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+               "-af", f"loudnorm=I={lufs}:TP=-1.5:LRA=11", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
+               "-movflags", "+faststart", str(final)])
+
+    if not segs:
+        raise SystemExit("Nenhum item do roteiro foi renderizado; veja os avisos acima.")
+    try:
+        encode(False)
+    except RuntimeError as e:  # ex.: placa que nao aceita a resolucao do formato
+        log(f"Encoder da placa falhou; refazendo por software. {str(e)[-200:]}")
+        encode(True)
     joined.unlink(missing_ok=True)
     qa = qa_sheet(final, dirs["output"], name="qa_reel_sheet.jpg" if reel else "qa_contact_sheet.jpg")
     save_json(dirs["output"] / ("render_report_reel.json" if reel else "render_report.json"),

@@ -1,15 +1,22 @@
 # travel-vlog
 
-Skill do Claude Code que edita travel vlogs cinematográficos no Mac: decupagem, transcrição, roteiro com capítulos, cor, lettering e render em 4K para YouTube (16:9) e Reels (9:16). A análise, a transcrição e o render rodam localmente com ffmpeg, Python e Whisper. O Claude recebe as transcrições e os quadros que abre para montar o roteiro.
+Skill do Claude Code que edita travel vlogs cinematográficos no macOS, no Windows e no Linux: decupagem, transcrição, roteiro com capítulos, cor, lettering e render em 4K para YouTube (16:9) e Reels (9:16). A análise, a transcrição e o render rodam localmente com ffmpeg, Python e Whisper. O Claude recebe as transcrições e os quadros que abre para montar o roteiro.
 
 ## Requisitos
 
-- macOS (Apple Silicon recomendado) e [Homebrew](https://brew.sh)
-- Claude Code, no app para desktop (aba Code) ou no terminal
+Claude Code, no app para desktop (aba Code) ou no terminal, git e:
+
+| Sistema | O que é preciso |
+|---|---|
+| macOS | [Homebrew](https://brew.sh). Apple Silicon recomendado |
+| Windows 10/11 (64 bits) | winget (já vem no Windows 11 e no "Instalador de Aplicativo" da Microsoft Store) |
+| Linux | apt, dnf, pacman ou zypper; ffmpeg com libx264 (no Fedora, pelo RPM Fusion: o instalador mostra como). Se o Python do sistema não estiver entre 3.10 e 3.13, o instalador baixa um 3.12 isolado |
 
 ## Instalação
 
-Se já existir uma pasta `~/.claude/skills/travel-vlog`, mova-a para outro lugar antes.
+Se já existir uma pasta `travel-vlog` em `.claude/skills`, mova-a para outro lugar antes. Os instaladores baixam o que faltar: ffmpeg, Python, bibliotecas e o Whisper. O modelo do Whisper é baixado na primeira transcrição.
+
+**macOS**
 
 ```bash
 git clone https://github.com/vborgesm/travel-vlog-skill.git ~/.claude/skills/travel-vlog
@@ -19,21 +26,54 @@ git clone https://github.com/vborgesm/travel-vlog-skill.git ~/.claude/skills/tra
 bash ~/.claude/skills/travel-vlog/scripts/setup_mac.sh
 ```
 
-Reinicie o Claude. Para ler vídeos do app Fotos, dê Acesso Total ao Disco ao app que executa o Claude.
+**Linux**
+
+```bash
+git clone https://github.com/vborgesm/travel-vlog-skill.git ~/.claude/skills/travel-vlog
+```
+
+```bash
+bash ~/.claude/skills/travel-vlog/scripts/setup_linux.sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/vborgesm/travel-vlog-skill.git "$HOME\.claude\skills\travel-vlog"
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$HOME\.claude\skills\travel-vlog\scripts\setup_windows.ps1"
+```
+
+Reinicie o Claude depois de instalar.
+
+## Diferenças entre os sistemas
+
+| Recurso | macOS | Windows | Linux |
+|---|---|---|---|
+| Editar a partir de uma pasta | sim | sim | sim |
+| Ler direto do app Fotos | sim, com Acesso Total ao Disco | não | não |
+| Transcrição local | mlx-whisper (Apple Silicon) ou faster-whisper | faster-whisper | faster-whisper |
+| Encoder final | VideoToolbox | NVENC, Quick Sync, AMF ou software | NVENC, Quick Sync, AMF ou software |
+| Interpretador | `~/.travel-vlog-venv/bin/python` | `~\.travel-vlog-venv\Scripts\python.exe` | `~/.travel-vlog-venv/bin/python` |
+
+A placa de vídeo só é usada se passar em um teste rápido; se não passar, o render final é feito por software, o que é mais lento. Para forçar software, defina a variável de ambiente `TRAVEL_VLOG_ENCODER=software`. A fonte do lettering depende do sistema; para usar sempre a mesma, informe o arquivo em `titles.font`, no `config/style.json`.
 
 ## Usar os seus próprios LUTs (opcional)
 
 A skill funciona sem LUT: a cor vem dos looks de `config/style.json`. Nenhum LUT acompanha o repositório. Se você tiver os seus, use assim:
 
 1. **Escolha arquivos `.cube` 3D**, com `LUT_3D_SIZE` no cabeçalho. O vídeo chega ao LUT em Rec.709 (HDR do iPhone é convertido antes), então use LUTs feitos para Rec.709. Material gravado em log não é convertido: nesse caso, use um LUT feito para aquele log.
-2. **Guarde-os fora da pasta da skill**, em `~/Movies/travel-vlog-luts`. Para usar outra pasta, mude `lut_dir` em `config/style.json`.
+2. **Guarde-os fora da pasta da skill**, em `~/travel-vlog-luts`. Para usar outra pasta, mude `lut_dir` em `config/style.json`.
    ```bash
-   mkdir -p ~/Movies/travel-vlog-luts
+   mkdir ~/travel-vlog-luts
    ```
 3. **Compare (opcional).** Depois da análise do projeto, gere `analysis/lut_compare.jpg`, com cada LUT aplicado a quadros do seu vídeo. `--variant texto` filtra pelo nome do arquivo.
    ```bash
    ~/.travel-vlog-venv/bin/python ~/.claude/skills/travel-vlog/scripts/lut_compare.py "<pasta do projeto>"
    ```
+   No Windows: `& "$HOME\.travel-vlog-venv\Scripts\python.exe" "$HOME\.claude\skills\travel-vlog\scripts\lut_compare.py" "<pasta do projeto>"`.
 4. **Ative o LUT.** Peça ao Claude ("use o meu LUT `meu-lut` neste vídeo") ou edite você mesmo:
 
    | Onde | Vale para |
@@ -46,7 +86,7 @@ A skill funciona sem LUT: a cor vem dos looks de `config/style.json`. Nenhum LUT
    ```
 
    - `lut`: nome do arquivo em `lut_dir`, com ou sem `.cube`.
-   - `lut_file`: caminho completo do arquivo. Se preenchido, tem prioridade sobre `lut`.
+   - `lut_file`: caminho completo do arquivo (no Windows, use barras normais: `C:/luts/meu-lut.cube`). Se preenchido, tem prioridade sobre `lut`.
    - `lut_strength`: intensidade, de 0 a 1.
    - `look`: é somado por cima do LUT. `natural` interfere pouco; `cinematic_film` acrescenta contraste, halation, vinheta e grão.
 5. **Confira numa prévia** (`--draft`). O log mostra `LUT: <arquivo>`, com a intensidade no fim do nome quando ela é menor que 1 (ex.: `meu-lut_80.cube`). Se o arquivo não for encontrado, ele avisa e o render segue sem LUT.
@@ -57,7 +97,7 @@ Verifique a licença dos LUTs que usar. O `.gitignore` bloqueia arquivos `.cube`
 
 ## Uso
 
-> Edite um vlog para o YouTube com os vídeos da pasta ~/Movies/Travel Vlogs/Lisboa-Dia-1
+> Edite um vlog para o YouTube com os vídeos da pasta Lisboa-Dia-1
 
 A skill pergunta o lettering e as black bars, mostra uma prévia e pede observações antes do render final.
 
@@ -67,3 +107,4 @@ A skill pergunta o lettering e as black bars, mostra uma prévia e pede observa�
 - `config/style.json`: parâmetros de cor, áudio, edição e saída
 - `references/`: linguagem visual, roteiro e formato do plano de edição
 - `scripts/`: pipeline de análise, transcrição e render
+- `tests/smoke.py`: teste de ponta a ponta com vídeos sintéticos

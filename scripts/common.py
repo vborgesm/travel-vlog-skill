@@ -11,6 +11,18 @@ from pathlib import Path
 
 VIDEO_EXT = {".mov", ".mp4", ".m4v"}
 SKILL_DIR = Path(__file__).resolve().parent.parent
+IS_WINDOWS = os.name == "nt"
+IS_MAC = sys.platform == "darwin"
+SETUP = "setup_windows.ps1" if IS_WINDOWS else ("setup_mac.sh" if IS_MAC else "setup_linux.sh")
+
+for _s in (sys.stdout, sys.stderr):  # acentos e nomes de arquivo no terminal do Windows
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
+if IS_WINDOWS and not shutil.which("ffmpeg"):  # winget recem-instalado ainda fora do PATH do app
+    _links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links"
+    if _links.is_dir():
+        os.environ["PATH"] = f"{_links}{os.pathsep}{os.environ.get('PATH', '')}"
 
 
 def log(msg):
@@ -19,7 +31,8 @@ def log(msg):
 
 def run(cmd, check=True, capture=False):
     res = subprocess.run(cmd, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-                         stderr=subprocess.PIPE, text=capture or None)
+                         stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                         **({"encoding": "utf-8", "errors": "replace"} if capture else {}))
     if check and res.returncode != 0:
         err = res.stderr if isinstance(res.stderr, str) else res.stderr.decode("utf-8", "ignore")
         raise RuntimeError(f"Falha ao executar: {' '.join(map(str, cmd))[:400]}\n{err[-2000:]}")
@@ -28,7 +41,7 @@ def run(cmd, check=True, capture=False):
 
 def need_bin(name):
     if not shutil.which(name):
-        sys.exit(f"'{name}' nao encontrado. Execute scripts/setup_mac.sh primeiro.")
+        sys.exit(f"'{name}' nao encontrado. Execute scripts/{SETUP} primeiro.")
 
 
 def load_json(p, default=None):
@@ -86,21 +99,48 @@ def has_filter(name):
     return name in ffmpeg_filters()
 
 
-def video_encoder_args(final=False, quality="high"):
-    """Usa o encoder de hardware do Mac quando disponivel."""
+def _encoder_works(args):
+    """O ffmpeg lista encoders de placa que o computador pode nao ter: testa com um video minusculo."""
+    r = run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=gray:s=640x360:r=24:d=0.2", *args,
+             "-f", "null", "-"], check=False)
+    return r.returncode == 0
+
+
+def _software_final(quality):
+    if "libx265" in ffmpeg_encoders():
+        crf = {"high": 20, "max": 17, "draft": 26}[quality]
+        return ["-c:v", "libx265", "-preset", "medium", "-crf", str(crf), "-tag:v", "hvc1",
+                "-pix_fmt", "yuv420p", "-x265-params", "log-level=error"]
+    crf = {"high": 18, "max": 15, "draft": 24}[quality]
+    return ["-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+
+
+@lru_cache(maxsize=None)
+def _final_args(quality):
     enc = ffmpeg_encoders()
+    force_sw = os.environ.get("TRAVEL_VLOG_ENCODER", "").lower() == "software"
+    if "hevc_videotoolbox" in enc and not force_sw:
+        q = {"high": 68, "max": 78, "draft": 50}[quality]
+        return ["-c:v", "hevc_videotoolbox", "-q:v", str(q), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"]
+    if not force_sw:  # placas NVIDIA, Intel e AMD
+        q = str({"high": 21, "max": 18, "draft": 28}[quality])
+        for name, opts in (
+                ("hevc_nvenc", ["-preset", "p5", "-rc", "vbr", "-cq", q, "-b:v", "0", "-pix_fmt", "yuv420p"]),
+                ("hevc_qsv", ["-global_quality", q, "-pix_fmt", "nv12"]),
+                ("hevc_amf", ["-rc", "cqp", "-qp_i", q, "-qp_p", q, "-pix_fmt", "yuv420p"])):
+            args = ["-c:v", name, *opts, "-tag:v", "hvc1"]
+            if name in enc and _encoder_works(args):
+                return args
+    return _software_final(quality)
+
+
+def video_encoder_args(final=False, quality="high", software=False):
+    """Encoder do video. No final usa a placa quando ela funciona (VideoToolbox, NVENC, Quick Sync,
+    AMF) e software nos demais casos; TRAVEL_VLOG_ENCODER=software desliga a placa."""
     if final:
-        if "hevc_videotoolbox" in enc:
-            q = {"high": 68, "max": 78, "draft": 50}[quality]
-            return ["-c:v", "hevc_videotoolbox", "-q:v", str(q), "-tag:v", "hvc1", "-pix_fmt", "yuv420p"]
-        if "libx265" in enc:
-            crf = {"high": 20, "max": 17, "draft": 26}[quality]
-            return ["-c:v", "libx265", "-preset", "medium", "-crf", str(crf), "-tag:v", "hvc1",
-                    "-pix_fmt", "yuv420p", "-x265-params", "log-level=error"]
-        crf = {"high": 18, "max": 15, "draft": 24}[quality]
-        return ["-c:v", "libx264", "-preset", "slow", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+        return _software_final(quality) if software else list(_final_args(quality))
     # intermediarios: alta qualidade, parametros identicos para concat
-    if "h264_videotoolbox" in enc:
+    if "h264_videotoolbox" in ffmpeg_encoders() and os.environ.get("TRAVEL_VLOG_ENCODER", "").lower() != "software":
         return ["-c:v", "h264_videotoolbox", "-q:v", "80", "-pix_fmt", "yuv420p", "-profile:v", "high",
                 "-allow_sw", "1"]
     return ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p", "-profile:v", "high"]
@@ -173,18 +213,41 @@ def haversine_km(a, b):
 
 
 def find_font(style):
-    cands = [style.get("titles", {}).get("font")] + [
-        "/System/Library/Fonts/Avenir Next.ttc",
-        "/System/Library/Fonts/HelveticaNeue.ttc",
-        "/System/Library/Fonts/Helvetica.ttc",
-        "/Library/Fonts/Arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-    ]
+    win = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+    cands = [style.get("titles", {}).get("font"),
+             "/System/Library/Fonts/Avenir Next.ttc",
+             "/System/Library/Fonts/HelveticaNeue.ttc",
+             "/System/Library/Fonts/Helvetica.ttc",
+             "/Library/Fonts/Arial.ttf"]
+    if IS_WINDOWS:
+        cands += [str(win / f) for f in ("segoeuib.ttf", "segoeui.ttf", "arialbd.ttf", "arial.ttf")]
+    for d in ("truetype/montserrat", "truetype/dejavu", "dejavu", "dejavu-sans-fonts", "TTF"):
+        cands += [f"/usr/share/fonts/{d}/{f}" for f in ("Montserrat-SemiBold.ttf", "DejaVuSans-Bold.ttf", "DejaVuSans.ttf")]
+    cands += ["/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+              "/usr/share/fonts/liberation-sans/LiberationSans-Bold.ttf"]
     for c in cands:
         if c and os.path.exists(os.path.expanduser(c)):
             return os.path.expanduser(c)
+    if shutil.which("fc-match"):
+        f = run(["fc-match", "-f", "%{file}", "sans:bold"], check=False, capture=True).stdout.strip()
+        if f.lower().endswith((".ttf", ".otf", ".ttc")) and os.path.exists(f):
+            return f
     return None
+
+
+def filter_path(p):
+    """Caminho pronto para opcao de filtro do ffmpeg (ja entre aspas): barras normais e escape de
+    ':' (C:/...) e de apostrofo, nos dois niveis de leitura do filtergraph."""
+    s = str(p)
+    if IS_WINDOWS:
+        s = s.replace("\\", "/")
+    s = s.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def concat_line(p):
+    """Linha do arquivo de lista do concat."""
+    return "file '" + Path(p).resolve().as_posix().replace("'", "'\\''") + "'\n"
 
 
 def resolve_lut(style, cache_dir=None):

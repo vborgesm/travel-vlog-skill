@@ -4,11 +4,13 @@ Gera transcripts.json e talks.json (trechos de fala para camera, com inicio/fim 
 Nenhum audio sai do computador.
 """
 import argparse
+import os
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
-from common import load_json, load_style, log, save_json
+from common import SETUP, load_json, load_style, log, save_json
 
 
 # prompt com hesitacoes faz o Whisper transcrever "eh", "hmm" etc. em vez de omiti-los, o que
@@ -37,13 +39,27 @@ def load_backend(model_size):
     except ImportError:
         pass
     try:
+        import numpy as np
         from faster_whisper import WhisperModel
 
-        model = WhisperModel(model_size, device="auto", compute_type="int8")
+        state = {"model": None}
+
+        def transcribe(wav, lang, device):
+            if state["model"] is None:
+                state["model"] = WhisperModel(model_size, device=device, compute_type="int8")
+            with wave.open(wav, "rb") as w:  # WAV ja vem mono 16 kHz; evita depender da versao do PyAV
+                audio = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+            segs, _ = state["model"].transcribe(audio, language=lang, vad_filter=True, word_timestamps=True,
+                                                initial_prompt=FILLER_PROMPT)
+            return list(segs)
 
         def run(wav, lang):
-            segs, _ = model.transcribe(wav, language=lang, vad_filter=True, word_timestamps=True,
-                                       initial_prompt=FILLER_PROMPT)
+            try:
+                segs = transcribe(wav, lang, "auto")
+            except (RuntimeError, OSError, ValueError) as e:  # placa NVIDIA sem as bibliotecas CUDA
+                log(f"Whisper na placa falhou; usando a CPU. {str(e)[:120]}")
+                state["model"] = None
+                segs = transcribe(wav, lang, "cpu")
             return [(s.start, s.end, s.text.strip(), s.no_speech_prob, s.compression_ratio,
                      [[w.word.strip(), round(w.start, 2), round(w.end, 2)] for w in (s.words or [])])
                     for s in segs]
@@ -77,7 +93,7 @@ def main():
         return
     name, run = load_backend(cfg["model"])
     if run is None:
-        log("Nenhum backend Whisper instalado; seguindo sem transcricao (setup_mac.sh instala).")
+        log("Nenhum backend Whisper instalado; seguindo sem transcricao (" + SETUP + " instala).")
         save_json(proj / "talks.json", [])
         return
     log(f"Transcrevendo com {name} ({cfg['model']}).")
@@ -89,10 +105,11 @@ def main():
         if c["duration"] > 30 and cands["clip_stats"].get(c["id"], {}).get("voice_ratio", 1) < 0.05:
             transcripts[c["id"]] = []
             continue
-        with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
+        with tempfile.TemporaryDirectory() as tmp:  # no Windows um arquivo aberto nao pode ser regravado
+            wav = os.path.join(tmp, "audio.wav")
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", c["path"], "-vn", "-ac", "1",
-                            "-ar", "16000", tmp.name], check=True)
-            segs = run(tmp.name, cfg["language"])
+                            "-ar", "16000", wav], check=True, stdin=subprocess.DEVNULL)
+            segs = run(wav, cfg["language"])
         transcripts[c["id"]] = [{"start": round(s, 2), "end": round(t, 2), "text": x, "words": w}
                                 for s, t, x, nsp, cr, w in segs if x and nsp < 0.6 and plausible(x, cr)]
         save_json(proj / "transcripts.json", transcripts)

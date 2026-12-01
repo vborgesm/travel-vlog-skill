@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from common import load_json, load_style, log, project_dirs, resolve_lut, run, tonemap_chain
+from common import filter_path, load_json, load_style, log, project_dirs, resolve_lut, run, tonemap_chain
 
 
 def main():
@@ -60,7 +60,7 @@ def main():
             path = resolve_lut(st, dirs["analysis"] / "luts") if lut else None
             vf = f"{tonemap_chain(clip)},scale=360:-2"
             if path:
-                vf += f",lut3d=file='{path}':interp=tetrahedral"
+                vf += f",lut3d=file={filter_path(path)}:interp=tetrahedral"
             look = st["looks"][args.look]
             for k in ("eq", "colorbalance", "curves"):
                 if look.get(k):
