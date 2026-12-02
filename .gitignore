@@ -5,6 +5,8 @@ __pycache__/
 .env*
 # arquivos de cor e midias do usuario nunca entram no repositorio
 *.cube
+# excecao: o pacote proprio da skill (luts/), livre de direitos (CC0)
+!luts/*.cube
 *.3dl
 *.look
 *.zip

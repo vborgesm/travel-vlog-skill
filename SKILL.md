@@ -129,7 +129,14 @@ Tudo em `config/style.json` (ou por projeto em `edit_plan.json` > `style_overrid
 - `look`: `cinematic_warm` (padrao, filmico), `vlog_punchy` (esportivo, mais contraste),
   `warm_punchy` (treino com tom quente, como academia de luz amarela), `natural`. Quando os
   clipes tiverem luzes diferentes, iguale com `temperature` por plano (ver `plan_schema.md`).
-- Cor personalizada do proprio usuario: opcional e so a pedido dele; siga o `README.md`.
+- LUTs (opcional): a skill traz um pacote proprio e livre (CC0) em `<skill>/luts/`, todos
+  Rec709: `Creme` (interiores com luz de janela), `Dourado` (fim de tarde), `Petroleo` (externas
+  com sombras azul-petroleo), `Maresia` (nublado e litoral), `Estrada` (dia, cara de pelicula) e
+  `Noturno` (noite e luz pratica). Quando o usuario quiser cor de cinema, rode
+  `$PY <skill>/scripts/lut_compare.py "<projeto>"`, abra `analysis/lut_compare.jpg`, sugira o LUT
+  que combina com o material e deixe o usuario escolher. Grave em `style_overrides`:
+  `"lut": "<nome>"`, `"lut_strength": 0.8`, `"look": "natural"`. LUTs do proprio usuario ficam
+  em `lut_dir` e tem prioridade sobre o pacote com o mesmo nome; siga o `README.md`.
 - `output.aspect` (1.7778 = 16:9 cheio, sem barras; 2.39 so a pedido), `output.resolution` (`auto`, `3840x2160`, `1920x1080`), `output.fps`
   (`auto`, 24, 25, 30, 50, 60, 29.97, 59.94). Suporta ate 4K 60 fps; clipes de 30 fps entram em
   timeline de 60 sem alteracao de velocidade, e slow motion de 120/240 fps e ajustado para nunca

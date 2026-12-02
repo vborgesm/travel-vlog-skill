@@ -1,5 +1,5 @@
-"""Folha de comparacao (opcional): aplica cada arquivo .cube do usuario (style.json > lut_dir) a
-quadros representativos do projeto, com o look escolhido por cima. Ver README.md.
+"""Folha de comparacao (opcional): aplica cada arquivo .cube do usuario (style.json > lut_dir) e
+do pacote da skill (luts/) a quadros representativos do projeto, com o look escolhido por cima. Ver README.md.
 
 Gera analysis/lut_compare.jpg (colunas = arquivos, linhas = quadros; a primeira coluna e o original).
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from common import filter_path, load_json, load_style, log, project_dirs, resolve_lut, run, tonemap_chain
+from common import PACK_DIR, filter_path, load_json, load_style, log, project_dirs, resolve_lut, run, tonemap_chain
 
 
 def main():
@@ -27,9 +27,14 @@ def main():
     dirs = project_dirs(proj)
     style = load_style()
     lut_dir = Path(style["lut_dir"]).expanduser()
-    luts = sorted(p for p in lut_dir.glob("*.cube") if args.variant.lower() in p.stem.lower())
+    found = {}
+    for d in (PACK_DIR, lut_dir):  # os do usuario substituem os do pacote com o mesmo nome
+        for p in d.glob("*.cube"):
+            if args.variant.lower() in p.stem.lower():
+                found[p.stem.lower()] = p
+    luts = sorted(found.values(), key=lambda p: (p.parent != PACK_DIR, p.stem.lower()))
     if not luts:
-        raise SystemExit(f"Nenhum arquivo .cube em {lut_dir}" + (f" com '{args.variant}' no nome" if args.variant else "") + ".")
+        raise SystemExit(f"Nenhum arquivo .cube em {lut_dir} nem em {PACK_DIR}" + (f" com '{args.variant}' no nome" if args.variant else "") + ".")
     manifest = load_json(proj / "manifest.json")
     cands = load_json(proj / "candidates.json", {"candidates": []})["candidates"]
     clips = {c["id"]: c for c in manifest["clips"]}

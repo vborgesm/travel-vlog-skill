@@ -57,6 +57,17 @@ def main():
         rows = [f"{1 - r} {1 - g} {1 - b}" for b in (0, 1) for g in (0, 1) for r in (0, 1)]
         (luts / "inverte d'água.cube").write_text('TITLE "t"\nLUT_3D_SIZE 2\n' + "\n".join(rows) + "\n", encoding="utf-8")
 
+        pack = ROOT / "luts"  # o pacote publicado deve ser exatamente o que o script gera
+        subprocess.run([sys.executable, str(pack / "build_luts.py"), str(base / "pack")], check=True,
+                       capture_output=True)
+        cubes = sorted(pack.glob("*.cube"))
+        assert len(cubes) == 6, cubes
+        def values(f):
+            return [float(x) for ln in f.read_text().splitlines() if ln[:1].isdigit() for x in ln.split()]
+        for cube in cubes:
+            a, b = values(cube), values(base / "pack" / cube.name)
+            assert len(a) == len(b) == 3 * 33 ** 3 and max(abs(x - y) for x, y in zip(a, b)) < 1e-5, cube.name
+            assert 0 <= min(a) and max(a) <= 1, cube.name
         step("ingest.py", src, proj)
         step("analyze.py", proj)
         step("subject_track.py", proj, "--color", "red")
@@ -106,6 +117,8 @@ def main():
         print("codec final:", v["codec_name"])
         final, out = render(look="natural", lut="inverte d'água", lut_dir=str(luts), lut_strength=0.8)
         assert "LUT: inverte" in out and pixel(final, 5) != plain
+        final, out = render(look="natural", lut="Maresia", lut_dir=str(luts), lut_strength=1.0)
+        assert "LUT: Maresia" in out and pixel(final, 5) != plain  # pacote incluso, achado pelo nome
         step("render.py", proj, "--format", "reel", "--draft")
         rep = common.load_json(proj / "output" / "render_report_reel.json")
         assert rep["segments"] == n, rep

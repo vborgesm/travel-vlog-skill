@@ -11,6 +11,7 @@ from pathlib import Path
 
 VIDEO_EXT = {".mov", ".mp4", ".m4v"}
 SKILL_DIR = Path(__file__).resolve().parent.parent
+PACK_DIR = SKILL_DIR / "luts"  # pacote de LUTs livre (CC0) que acompanha a skill
 IS_WINDOWS = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 SETUP = "setup_windows.ps1" if IS_WINDOWS else ("setup_mac.sh" if IS_MAC else "setup_linux.sh")
@@ -252,12 +253,15 @@ def concat_line(p):
 
 def resolve_lut(style, cache_dir=None):
     """Caminho do LUT .cube a aplicar, ou None. Aceita 'lut_file' (caminho) ou 'lut' (nome do
-    arquivo, com ou sem .cube, procurado em 'lut_dir'). Com 'lut_strength' < 1 gera (e guarda em
-    cache_dir) um .cube misturado com a identidade, para aplicar o LUT com menos intensidade."""
+    arquivo, com ou sem .cube, procurado em 'lut_dir' e depois no pacote da skill em luts/).
+    Com 'lut_strength' < 1 gera (e guarda em cache_dir) um .cube misturado com a identidade,
+    para aplicar o LUT com menos intensidade."""
     path = style.get("lut_file")
     if not path and style.get("lut"):
         name = style["lut"] if style["lut"].lower().endswith(".cube") else style["lut"] + ".cube"
         path = os.path.join(os.path.expanduser(style.get("lut_dir") or ""), name)
+        if not os.path.exists(path) and (PACK_DIR / name).exists():
+            path = str(PACK_DIR / name)
     if not path:
         return None
     path = os.path.expanduser(path)
