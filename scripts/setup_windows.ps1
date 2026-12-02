@@ -8,18 +8,41 @@ function Update-SessionPath {
               "$env:LOCALAPPDATA\Microsoft\WinGet\Links;" + $env:Path
 }
 
-function Install-Package([string]$id) {
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-    throw "winget nao encontrado. Instale o 'Instalador de Aplicativo' pela Microsoft Store, ou instale $id manualmente, e rode de novo."
+# Pacotes em cada gerenciador: winget (Windows 10/11), Scoop ou Chocolatey (alternativas
+# quando o winget nao existe, como no Windows Server e em Windows 10 antigos).
+$Packages = @{
+  ffmpeg = @{ winget = "Gyan.FFmpeg"; scoop = "ffmpeg"; choco = "ffmpeg" }
+  python = @{ winget = "Python.Python.3.12"; scoop = "versions/python312"; choco = "python312" }
+}
+
+function Install-Package([string]$name) {
+  $p = $Packages[$name]
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    Write-Host "Instalando $name com winget ..."
+    winget install --id $p.winget -e --source winget --accept-source-agreements --accept-package-agreements
+  } elseif (Get-Command scoop -ErrorAction SilentlyContinue) {
+    Write-Host "Instalando $name com Scoop ..."
+    if ($p.scoop -like "versions/*") { scoop bucket add versions 2>$null | Out-Null }
+    scoop install $p.scoop
+  } elseif (Get-Command choco -ErrorAction SilentlyContinue) {
+    Write-Host "Instalando $name com Chocolatey ..."
+    choco install $p.choco -y --no-progress
+  } else {
+    throw "Nenhum gerenciador de pacotes encontrado (winget, Scoop ou Chocolatey). Instale o 'Instalador de Aplicativo' pela Microsoft Store para ter o winget, ou instale $name manualmente, e rode de novo."
   }
-  Write-Host "Instalando $id ..."
-  winget install --id $id -e --source winget --accept-source-agreements --accept-package-agreements
   Update-SessionPath
 }
 
 function Find-Python {
   # ignora o atalho da Microsoft Store, que existe mesmo sem o Python instalado
-  foreach ($c in @(@("py", "-3.12"), @("py", "-3.13"), @("py", "-3.11"), @("python"))) {
+  $cands = @(@("py", "-3.12"), @("py", "-3.13"), @("py", "-3.11"), @("python"))
+  # caminhos usados pelo instalador oficial, Chocolatey e Scoop (podem estar fora do PATH)
+  foreach ($d in @("$env:LOCALAPPDATA\Programs\Python\Python312", "$env:SystemDrive\Python312",
+                   "$env:ProgramFiles\Python312", "$env:USERPROFILE\scoop\apps\python312\current")) {
+    $exe = Join-Path $d "python.exe"
+    if (Test-Path $exe) { $cands += ,@($exe) }
+  }
+  foreach ($c in $cands) {
     if (-not (Get-Command $c[0] -ErrorAction SilentlyContinue)) { continue }
     $rest = @($c | Select-Object -Skip 1)
     $old = $ErrorActionPreference; $ErrorActionPreference = "SilentlyContinue"
@@ -32,11 +55,11 @@ function Find-Python {
 }
 
 Update-SessionPath
-if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { Install-Package "Gyan.FFmpeg" }
+if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { Install-Package "ffmpeg" }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw "ffmpeg ainda nao encontrado. Abra um novo terminal e rode de novo." }
 
 $python = Find-Python
-if (-not $python) { Install-Package "Python.Python.3.12"; $python = Find-Python }
+if (-not $python) { Install-Package "python"; $python = Find-Python }
 if (-not $python) { throw "Python 3.10 a 3.13 (64 bits) nao encontrado. Abra um novo terminal e rode de novo." }
 
 $venv = Join-Path $env:USERPROFILE ".travel-vlog-venv"

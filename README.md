@@ -9,7 +9,7 @@ Claude Code, no app para desktop (aba Code) ou no terminal, git e:
 | Sistema | O que é preciso |
 |---|---|
 | macOS | [Homebrew](https://brew.sh). Apple Silicon recomendado |
-| Windows 10/11 (64 bits) | winget (já vem no Windows 11 e no "Instalador de Aplicativo" da Microsoft Store) |
+| Windows 10/11 (64 bits) | winget (já vem no Windows 11 e no "Instalador de Aplicativo" da Microsoft Store). Sem winget, o instalador usa o Scoop ou o Chocolatey, se um deles estiver instalado |
 | Linux | apt, dnf, pacman ou zypper; ffmpeg com libx264 (no Fedora, pelo RPM Fusion: o instalador mostra como). Se o Python do sistema não estiver entre 3.10 e 3.13, o instalador baixa um 3.12 isolado |
 
 ## Instalação
